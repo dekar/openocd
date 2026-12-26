@@ -16,6 +16,7 @@
 
 #include <jtag/jtag.h>
 #include <jtag/swim.h>
+#include <jtag/bdm8xx.h>
 #include <target/arm_tpiu_swo.h>
 #include <transport/transport.h>
 
@@ -410,6 +411,9 @@ struct adapter_driver {
 
 	/* SWIM APIs */
 	const struct swim_driver *swim_ops;
+
+	/* MPC8xx debug port APIs */
+	const struct bdm8xx_driver *bdm8xx_ops;
 };
 
 /**

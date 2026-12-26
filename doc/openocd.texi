@@ -4148,6 +4148,26 @@ virtual SWIM TAP through the command @command{swim newtap basename tap_type}.
 The TAP definition must precede the target definition command
 @command{target create target_name stm8 -tap basename.tap_type}.
 
+@anchor{bdm8xxtransport}
+@subsection BDM8XX Transport
+@cindex BDM
+@cindex MPC8xx
+This is the serial protocol of the development port (BDM) of the Motorola /
+Freescale / NXP MPC8xx PowerPC family, documented in the chapter ``Development
+Support'' of the user manuals. It needs DSCK, DSDI, DSDO and HRESET.
+
+The transport is selected with the command @command{transport select bdm8xx}.
+It is supported by the @code{ftdi} adapter driver, with DSCK on TCK, DSDI on
+TDI, DSDO on TDO and HRESET as signal @code{nSRST}.
+
+As for SWIM, a virtual TAP is required by the target definition and is created
+with the command @command{bdm8xx newtap basename tap_type}.
+
+Debug mode can only be enabled while the target is reset. Use
+@command{reset halt} or @command{reset run} before any other debug command.
+GDB has to be told that the target is big endian, with
+@command{set endian big}.
+
 @anchor{jtagspeed}
 @section JTAG Speed
 JTAG clock setup is part of system setup.

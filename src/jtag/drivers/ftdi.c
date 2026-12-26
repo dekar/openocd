@@ -88,6 +88,12 @@
 #define JTAG_MODE (LSB_FIRST | POS_EDGE_IN | NEG_EDGE_OUT)
 #define JTAG_MODE_ALT (LSB_FIRST | NEG_EDGE_IN | NEG_EDGE_OUT)
 #define SWD_MODE (LSB_FIRST | POS_EDGE_IN | NEG_EDGE_OUT)
+#define BDM8XX_MODE (LSB_FIRST | POS_EDGE_IN | NEG_EDGE_OUT)
+
+/* Pins used by the MPC8xx debug port, fixed by the MPSSE */
+#define BDM8XX_DSCK BIT(0)
+#define BDM8XX_DSDI BIT(1)
+#define BDM8XX_DSDO BIT(2)
 
 static uint8_t ftdi_channel;
 static uint8_t ftdi_jtag_mode = JTAG_MODE;
@@ -1687,6 +1693,56 @@ static const struct swd_driver ftdi_swd = {
 	.run = ftdi_swd_run_queue,
 };
 
+static void ftdi_bdm8xx_queue_pins(bool dsck, bool dsdi)
+{
+	output &= ~(BDM8XX_DSCK | BDM8XX_DSDI);
+	if (dsck)
+		output |= BDM8XX_DSCK;
+	if (dsdi)
+		output |= BDM8XX_DSDI;
+
+	mpsse_set_data_bits_low_byte(mpsse_ctx, output & 0xff, direction & 0xff);
+}
+
+static int ftdi_bdm8xx_set_pins(bool dsck, bool dsdi)
+{
+	ftdi_bdm8xx_queue_pins(dsck, dsdi);
+
+	return mpsse_flush(mpsse_ctx);
+}
+
+static void ftdi_bdm8xx_shift(const uint8_t *out, uint8_t *in, unsigned int num_bits,
+	unsigned int idle_us)
+{
+	unsigned int idle_cmds = DIV_ROUND_UP(idle_us * MPSSE_CMDS_PER_MSEC, 1000);
+
+	mpsse_clock_data(mpsse_ctx, out, 0, in, 0, num_bits, BDM8XX_MODE);
+
+	/* The first command sets the pins, the others only take time */
+	ftdi_bdm8xx_queue_pins(false, false);
+	for (unsigned int i = 1; i < idle_cmds; i++)
+		ftdi_bdm8xx_queue_pins(false, false);
+}
+
+static int ftdi_bdm8xx_run(bool *dsdo)
+{
+	uint8_t data;
+
+	mpsse_read_data_bits_low_byte(mpsse_ctx, &data);
+
+	int retval = mpsse_flush(mpsse_ctx);
+	if (retval == ERROR_OK)
+		*dsdo = data & BDM8XX_DSDO;
+
+	return retval;
+}
+
+static const struct bdm8xx_driver ftdi_bdm8xx = {
+	.set_pins = ftdi_bdm8xx_set_pins,
+	.shift = ftdi_bdm8xx_shift,
+	.run = ftdi_bdm8xx_run,
+};
+
 static struct jtag_interface ftdi_interface = {
 	.supported = DEBUG_CAP_TMS_SEQ,
 	.execute_queue = ftdi_execute_queue,
@@ -1694,7 +1750,7 @@ static struct jtag_interface ftdi_interface = {
 
 struct adapter_driver ftdi_adapter_driver = {
 	.name = "ftdi",
-	.transport_ids = TRANSPORT_JTAG | TRANSPORT_SWD,
+	.transport_ids = TRANSPORT_JTAG | TRANSPORT_SWD | TRANSPORT_BDM8XX,
 	.transport_preferred_id = TRANSPORT_JTAG,
 	.commands = ftdi_command_handlers,
 
@@ -1707,4 +1763,5 @@ struct adapter_driver ftdi_adapter_driver = {
 
 	.jtag_ops = &ftdi_interface,
 	.swd_ops = &ftdi_swd,
+	.bdm8xx_ops = &ftdi_bdm8xx,
 };
