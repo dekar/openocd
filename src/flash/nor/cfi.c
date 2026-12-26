@@ -360,48 +360,82 @@ static int cfi_intel_wait_status_busy(struct flash_bank *bank, int timeout, uint
 	return retval;
 }
 
+/* Get the status of each chip, they are in parallel on the bus */
+static int cfi_spansion_get_status(struct flash_bank *bank, uint8_t *status)
+{
+	struct cfi_flash_bank *cfi_info = bank->driver_priv;
+	uint8_t data[CFI_MAX_BUS_WIDTH];
+
+	int retval = cfi_target_read_memory(bank, cfi_flash_address(bank, 0, 0x0), 1, data);
+	if (retval != ERROR_OK)
+		return retval;
+
+	/* The status is in the low byte of the chip */
+	const unsigned int width = MIN(bank->chip_width, bank->bus_width);
+	const unsigned int low = cfi_info->endianness == TARGET_LITTLE_ENDIAN ? 0 : width - 1;
+	for (unsigned int i = 0; i < bank->bus_width / width; i++)
+		status[i] = data[i * width + low];
+
+	return ERROR_OK;
+}
+
 int cfi_spansion_wait_status_busy(struct flash_bank *bank, int timeout)
 {
-	uint8_t status, oldstatus;
+	uint8_t status[CFI_MAX_BUS_WIDTH], oldstatus[CFI_MAX_BUS_WIDTH];
 	struct cfi_flash_bank *cfi_info = bank->driver_priv;
+	const unsigned int num_chips = bank->bus_width / MIN(bank->chip_width, bank->bus_width);
 	int retval;
 
-	retval = cfi_get_u8(bank, 0, 0x0, &oldstatus);
+	retval = cfi_spansion_get_status(bank, oldstatus);
 	if (retval != ERROR_OK)
 		return retval;
 
 	do {
-		retval = cfi_get_u8(bank, 0, 0x0, &status);
+		bool busy = false, dq5 = false;
 
+		retval = cfi_spansion_get_status(bank, status);
 		if (retval != ERROR_OK)
 			return retval;
 
-		if ((status ^ oldstatus) & 0x40) {
-			if (status & cfi_info->status_poll_mask & 0x20) {
-				retval = cfi_get_u8(bank, 0, 0x0, &oldstatus);
-				if (retval != ERROR_OK)
-					return retval;
-				retval = cfi_get_u8(bank, 0, 0x0, &status);
-				if (retval != ERROR_OK)
-					return retval;
-				if ((status ^ oldstatus) & 0x40) {
-					LOG_ERROR("dq5 timeout, status: 0x%x", status);
-					return ERROR_FLASH_OPERATION_FAILED;
-				} else {
-					LOG_DEBUG("status: 0x%x", status);
-					return ERROR_OK;
-				}
+		for (unsigned int i = 0; i < num_chips; i++) {
+			LOG_DEBUG("chip %u status: 0x%x", i, status[i]);
+			if ((status[i] ^ oldstatus[i]) & 0x40) {
+				busy = true;
+				if (status[i] & cfi_info->status_poll_mask & 0x20)
+					dq5 = true;
 			}
-		} else {/* no toggle: finished, OK */
-			LOG_DEBUG("status: 0x%x", status);
-			return ERROR_OK;
 		}
 
-		oldstatus = status;
+		/* no toggle: finished, OK */
+		if (!busy)
+			return ERROR_OK;
+
+		if (dq5) {
+			uint8_t dq5status[CFI_MAX_BUS_WIDTH];
+
+			memcpy(dq5status, status, sizeof(dq5status));
+			retval = cfi_spansion_get_status(bank, oldstatus);
+			if (retval != ERROR_OK)
+				return retval;
+			retval = cfi_spansion_get_status(bank, status);
+			if (retval != ERROR_OK)
+				return retval;
+
+			/* A chip that still toggles after it set DQ5 has failed */
+			for (unsigned int i = 0; i < num_chips; i++) {
+				if ((dq5status[i] & cfi_info->status_poll_mask & 0x20) &&
+						((status[i] ^ oldstatus[i]) & 0x40)) {
+					LOG_ERROR("dq5 timeout, chip %u status: 0x%x", i, status[i]);
+					return ERROR_FLASH_OPERATION_FAILED;
+				}
+			}
+		}
+
+		memcpy(oldstatus, status, sizeof(oldstatus));
 		alive_sleep(1);
 	} while (timeout-- > 0);
 
-	LOG_ERROR("timeout, status: 0x%x", status);
+	LOG_ERROR("timeout, status: 0x%x", status[0]);
 
 	return ERROR_FLASH_BUSY;
 }
