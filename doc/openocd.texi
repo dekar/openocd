@@ -5394,6 +5394,8 @@ specified, @xref{gdbportoverride,,option -gdb-port}.), and a fake ARM core will
 be emulated to comply to GDB remote protocol.
 @item @code{mips_m4k} -- a MIPS core.
 @item @code{mips_mips64} -- a MIPS64 core.
+@item @code{mpc8xx} -- a Motorola / Freescale / NXP MPC8xx PowerPC core,
+debugged through its BDM port. @xref{bdm8xxtransport,,BDM8XX}.
 @item @code{or1k} -- this is an OpenRISC 1000 core.
 The current implementation supports three JTAG TAP cores:
 @itemize @minus
@@ -12089,6 +12091,28 @@ Write the contents of a 16-bit I/O port to address range 0x0000 - 0xffff.
 
 @deffn {Command} {x86_32 iwb} address
 Write the contents of a 8-bit I/O port to address range 0x0000 - 0xffff.
+@end deffn
+
+@section MPC8xx Architecture
+@cindex MPC8xx
+
+While the program runs with the MMU on, memory commands take effective
+addresses. They are translated with the entries that are in the data TLB and in
+the instruction TLB. The page tables in memory are not used, because their
+layout depends on the operating system.
+
+The commands @command{verify_image} and @command{flash erase_check} run a small
+program on the target if it has a work area, see @option{-work-area-phys} and
+@option{-work-area-virt} in the target configuration. The registers, breakpoints
+and watchpoints are kept; the contents of the work area only with
+@option{-work-area-backup 1}. A program of the user goes on as if nothing
+happened. The instruction cache is enabled while the small program runs.
+
+Configure a work area only where writable memory answers. After a reset, before
+the memory controller is set up, the boot flash may answer to all the addresses.
+
+@deffn {Command} {mpc8xx tlb}
+List the valid entries of the instruction TLB and of the data TLB.
 @end deffn
 
 @section OpenRISC Architecture
