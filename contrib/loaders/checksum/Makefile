@@ -8,15 +8,23 @@ ARM_OBJCOPY ?= $(ARM_CROSS_COMPILE)objcopy
 
 ARM_AFLAGS = -EL
 
+PPC_CROSS_COMPILE ?= powerpc-linux-gnu-
+PPC_AS      ?= $(PPC_CROSS_COMPILE)as
+PPC_OBJCOPY ?= $(PPC_CROSS_COMPILE)objcopy
+
+PPC_AFLAGS = -m821 -mbig
+
 RISCV_CROSS_COMPILE ?= riscv64-unknown-elf-
 RISCV_CC      ?= $(RISCV_CROSS_COMPILE)gcc
 RISCV_OBJCOPY ?= $(RISCV_CROSS_COMPILE)objcopy
 RISCV32_CFLAGS = -march=rv32e -mabi=ilp32e -nostdlib -nostartfiles -Os -fPIC
 RISCV64_CFLAGS = -march=rv64i -mabi=lp64 -nostdlib -nostartfiles -Os -fPIC
 
-all:	arm riscv
+all:	arm ppc riscv
 
 arm: armv4_5_crc.inc armv7m_crc.inc
+
+ppc: mpc8xx_crc.inc
 
 riscv:	riscv32_crc.inc riscv64_crc.inc
 
@@ -31,6 +39,12 @@ armv7m_%.elf: armv7m_%.s
 
 armv7m_%.bin: armv7m_%.elf
 	$(ARM_OBJCOPY) -Obinary $< $@
+
+mpc8xx_%.elf: mpc8xx_%.s
+	$(PPC_AS) $(PPC_AFLAGS) $< -o $@
+
+mpc8xx_%.bin: mpc8xx_%.elf
+	$(PPC_OBJCOPY) -Obinary $< $@
 
 %.inc: %.bin
 	$(BIN2C) < $< > $@

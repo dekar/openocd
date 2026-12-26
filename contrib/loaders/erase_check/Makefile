@@ -8,6 +8,12 @@ ARM_OBJCOPY ?= $(ARM_CROSS_COMPILE)objcopy
 
 ARM_AFLAGS = -EL
 
+PPC_CROSS_COMPILE ?= powerpc-linux-gnu-
+PPC_AS      ?= $(PPC_CROSS_COMPILE)as
+PPC_OBJCOPY ?= $(PPC_CROSS_COMPILE)objcopy
+
+PPC_AFLAGS = -m821 -mbig
+
 STM8_CROSS_COMPILE ?= stm8-
 STM8_AS      ?= $(STM8_CROSS_COMPILE)as
 STM8_OBJCOPY ?= $(STM8_CROSS_COMPILE)objcopy
@@ -32,6 +38,17 @@ armv7m_%.bin: armv7m_%.elf
 	$(ARM_OBJCOPY) -Obinary $< $@
 
 armv7m_%.inc: armv7m_%.bin
+	$(BIN2C) < $< > $@
+
+ppc: mpc8xx_erase_check.inc
+
+mpc8xx_%.elf: mpc8xx_%.s
+	$(PPC_AS) $(PPC_AFLAGS) $< -o $@
+
+mpc8xx_%.bin: mpc8xx_%.elf
+	$(PPC_OBJCOPY) -Obinary $< $@
+
+mpc8xx_%.inc: mpc8xx_%.bin
 	$(BIN2C) < $< > $@
 
 stm8: stm8_erase_check.inc
