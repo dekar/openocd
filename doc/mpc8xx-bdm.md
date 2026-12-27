@@ -189,10 +189,28 @@ The driver was fixed for chips in parallel on the bus. It used to wait for only 
 
 ## Quick start
 
-Build OpenOCD, then start the server from the source folder:
+The code is in the branch `ft_bdm`; the branch `master` is plain OpenOCD, without the debugger. Install the build tools and libraries (Debian and Ubuntu):
 
 ```bash
-build/src/openocd -s tcl -f interface/ftdi/ft2232h-mpc8xx-bdm.cfg -f board/ge-cu950.cfg -c "init; reset halt"
+sudo apt install git build-essential autoconf automake libtool pkg-config texinfo libjim-dev libusb-1.0-0-dev
+```
+
+Get the source and build it:
+
+```bash
+git clone -b ft_bdm https://github.com/dekar/openocd.git
+cd openocd
+./bootstrap nosubmodule
+./configure
+make -j$(nproc)
+```
+
+No options are needed: the FTDI driver is built when `configure` finds libusb. Its summary has to show `MPSSE mode of FTDI based devices  yes (auto)`.
+
+Start the server from the same folder:
+
+```bash
+src/openocd -s tcl -f interface/ftdi/ft2232h-mpc8xx-bdm.cfg -f board/ge-cu950.cfg -c "init; reset halt"
 ```
 
 Connect GDB from another terminal:
